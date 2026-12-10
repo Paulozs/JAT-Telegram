@@ -1,4 +1,5 @@
 import { Bot, webhookCallback } from "grammy";
+import { createClient } from "@supabase/supabase-js";
 
 // Read the token from Supabase secrets, never from the code
 const bot = new Bot(Deno.env.get("TELEGRAM_BOT_TOKEN")!);
@@ -16,11 +17,30 @@ bot.use(async (ctx, next) => {
     await ctx.reply(`This bot is private.\nYour ID: ${ctx.from.id}`);
   }
 });
+// ---- DATABASE: admin client (bypasses RLS — server-side only) ----
+const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+const adminKey = secretKeys.default ??
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const db = createClient(Deno.env.get("SUPABASE_URL")!, adminKey);
 // /start → reply and get tele id
 bot.command(
   "start",
   (ctx) => ctx.reply(`JAT is alive 👋\nYour ID: ${ctx.from?.id}`),
 );
+
+// /count → how many applications do I have?
+bot.command("count", async (ctx) => {
+  const { count, error } = await db
+    .from("applications")
+    .select("*", { count: "exact", head: true }) // count only, don't fetch rows
+    .eq("telegram_user_id", ctx.from!.id); // ONLY the sender's rows
+
+  if (error) {
+    console.error(error);
+    return ctx.reply("⚠️ Couldn't reach the database.");
+  }
+  await ctx.reply(`You have ${count} application(s).`);
+});
 
 // Any other text → echo it back (just to prove it works)
 bot.on("message:text", (ctx) => ctx.reply(`You said: ${ctx.message.text}`));
