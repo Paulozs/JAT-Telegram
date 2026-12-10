@@ -3,8 +3,24 @@ import { Bot, webhookCallback } from "grammy";
 // Read the token from Supabase secrets, never from the code
 const bot = new Bot(Deno.env.get("TELEGRAM_BOT_TOKEN")!);
 
-// /start → reply
-bot.command("start", (ctx) => ctx.reply("JAT is alive 👋"));
+const allowed = new Set(
+  Deno.env.get("ALLOWED_TELEGRAM_IDS")?.split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => n > 0),
+);
+
+bot.use(async (ctx, next) => {
+  if (ctx.from && allowed.has(ctx.from.id)) {
+    await next(); // approved → continue to the commands
+  } else if (ctx.from) {
+    await ctx.reply(`This bot is private.\nYour ID: ${ctx.from.id}`);
+  }
+});
+// /start → reply and get tele id
+bot.command(
+  "start",
+  (ctx) => ctx.reply(`JAT is alive 👋\nYour ID: ${ctx.from?.id}`),
+);
 
 // Any other text → echo it back (just to prove it works)
 bot.on("message:text", (ctx) => ctx.reply(`You said: ${ctx.message.text}`));
