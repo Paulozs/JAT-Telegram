@@ -22,12 +22,33 @@ const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
 const adminKey = secretKeys.default ??
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const db = createClient(Deno.env.get("SUPABASE_URL")!, adminKey);
+
+// ---- COMMAND LIST: one source for /help AND Telegram's "/" menu ----
+const COMMANDS = [
+  { command: "start", description: "Welcome + what this bot does" },
+  { command: "help", description: "List all commands" },
+  { command: "count", description: "How many applications you've logged" },
+];
+
+const helpText = () =>
+  "Here's what I can do:\n\n" +
+  COMMANDS.map((c) => `/${c.command} — ${c.description}`).join("\n");
 // /start → reply and get tele id
 bot.command(
   "start",
-  (ctx) => ctx.reply(`JAT is alive 👋\nYour ID: ${ctx.from?.id}`),
+  (ctx) =>
+    ctx.reply(
+      `👋 Welcome to JAT, your job application tracker.\n\n${helpText()}`,
+    ),
 );
 
+bot.command("help", (ctx) => ctx.reply(helpText()));
+
+// Hidden: pushes COMMANDS to Telegram's "/" menu. Run once after changing the list.
+bot.command("setup", async (ctx) => {
+  await ctx.api.setMyCommands(COMMANDS);
+  await ctx.reply("✅ Command menu updated.");
+});
 // /count → how many applications do I have?
 bot.command("count", async (ctx) => {
   const { count, error } = await db
@@ -42,8 +63,8 @@ bot.command("count", async (ctx) => {
   await ctx.reply(`You have ${count} application(s).`);
 });
 
-// Any other text → echo it back (just to prove it works)
-bot.on("message:text", (ctx) => ctx.reply(`You said: ${ctx.message.text}`));
+// Anything not handled above
+bot.on("message:text", (ctx) => ctx.reply("I didn't get that. Try /help"));
 
 // Turns Telegram's request into something grammY understands,
 // and rejects requests that don't carry our secret
